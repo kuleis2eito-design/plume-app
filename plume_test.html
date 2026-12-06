@@ -1,0 +1,105 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plume 接続テスト</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body {
+  background: #fff5f7;
+  font-family: sans-serif;
+  padding: 24px;
+  color: #70565f;
+}
+main {
+  max-width: 420px;
+  margin: auto;
+  background: white;
+  padding: 24px;
+  border-radius: 20px;
+}
+input, button {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  margin: 8px 0;
+  border: 1px solid #e4ccd4;
+  border-radius: 10px;
+  font-size: 16px;
+}
+button {
+  background: #c78fa4;
+  color: white;
+}
+#result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Plume ♡</h1>
+<p>データベース接続テスト</p>
+<input id="email" type="email" placeholder="メールアドレス">
+<input id="password" type="password" placeholder="パスワード">
+<button onclick="login()">ログイン</button>
+<button onclick="saveTest()">テスト保存</button>
+<button onclick="readTest()">読み込み確認</button>
+<button onclick="logout()">ログアウト</button>
+<button onclick="checkAccess()">未ログイン時の確認</button>
+<p id="result">接続確認待ち</p>
+</main>
+<script>
+const db = supabase.createClient(
+  'https://awhkomakpidwdfwzwmnm.supabase.co',
+  'sb_publishable_QhXKzu01e8gM5bgCmr3Ftg_b_5gdF_P',
+  {auth:{persistSession:false}}
+);
+const result = document.getElementById('result');
+function show(message) {
+  result.textContent = message;
+}
+async function login() {
+  const {error} = await db.auth.signInWithPassword({
+    email: document.getElementById('email').value,
+    password: document.getElementById('password').value
+  });
+  document.getElementById('password').value = '';
+  show(error ? error.message : 'ログイン成功 ♡');
+}
+async function saveTest() {
+  const {error} = await db.from('plume_test')
+    .insert({message:'Plume 接続テスト成功'});
+  show(error ? error.message : '保存成功 ♡');
+}
+async function readTest() {
+  const {data,error} = await db.from('plume_test')
+    .select('*').order('id',{ascending:false}).limit(5);
+  show(error ? error.message : JSON.stringify(data,null,2));
+}
+async function logout() {
+  const {error} = await db.auth.signOut();
+  show(error ? error.message : 'ログアウト成功');
+}
+async function checkAccess() {
+  const {data:{session}} = await db.auth.getSession();
+  if(session) {
+    show('先にログアウトしてください');
+    return;
+  }
+  const read = await db.from('plume_test').select('*');
+  const write = await db.from('plume_test')
+    .insert({message:'匿名アクセス確認用'});
+  show(
+    '読み込み：' +
+    (read.error ? '拒否' : read.data.length === 0 ? '表示なし' : '要確認') +
+    '\n書き込み：' +
+    (write.error ? '拒否' : '要確認')
+  );
+}
+</script>
+</body>
+</html>
