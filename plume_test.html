@@ -8,6 +8,222 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 body {
+ background:#fff5f7;
+ font-family:sans-serif;
+ padding:24px;
+ color:#70565f;
+}
+main {
+ max-width:420px;
+ margin:auto;
+ background:white;
+ padding:24px;
+ border-radius:20px;
+}
+input,button {
+ box-sizing:border-box;
+ width:100%;
+ padding:14px;
+ margin:8px 0;
+ border:1px solid #e4ccd4;
+ border-radius:10px;
+ font-size:16px;
+}
+button {
+ background:#c78fa4;
+ color:white;
+}
+#result {
+ white-space:pre-wrap;
+ overflow-wrap:anywhere;
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Plume ♡</h1>
+<p>接続テスト・修正版 3</p>
+
+<section id="reset" hidden>
+<h2>パスワード再設定</h2>
+<input id="newPassword" type="password" placeholder="新しいパスワード">
+<input id="confirmPassword" type="password" placeholder="もう一度入力">
+<button onclick="updatePassword()">パスワードを変更する</button>
+</section>
+
+<section id="normal">
+<input id="email" type="email" placeholder="メールアドレス">
+<input id="password" type="password" placeholder="パスワード">
+<button onclick="login()">ログイン</button>
+<button onclick="sendReset()">パスワードを忘れた方</button>
+<button onclick="saveTest()">テスト保存</button>
+<button onclick="readTest()">読み込み確認</button>
+<button onclick="logout()">ログアウト</button>
+<button onclick="checkAccess()">未ログイン時の確認</button>
+</section>
+
+<p id="result">接続確認待ち</p>
+</main>
+<script>
+const hash = new URLSearchParams(location.hash.slice(1));
+const query = new URLSearchParams(location.search);
+const recoveryLink =
+ hash.get('type') === 'recovery' ||
+ query.get('type') === 'recovery';
+
+const db = supabase.createClient(
+ 'https://awhkomakpidwdfwzwmnm.supabase.co',
+ 'sb_publishable_QhXKzu01e8gM5bgCmr3Ftg_b_5gdF_P',
+ {auth:{
+  persistSession:false,
+  detectSessionInUrl:true,
+  flowType:'implicit'
+ }}
+);
+
+let recovery = false;
+const result = document.getElementById('result');
+
+function show(message){
+ result.textContent = message;
+}
+
+function openReset(){
+ recovery = true;
+ document.getElementById('reset').hidden = false;
+ document.getElementById('normal').hidden = true;
+ show('新しいパスワードを設定してください');
+}
+
+db.auth.onAuthStateChange((event,session)=>{
+ if(session && (
+ event === 'PASSWORD_RECOVERY' ||
+ recoveryLink
+ )){
+  openReset();
+ }
+});
+
+async function initialize(){
+ const errorCode =
+ hash.get('error_code') ||
+ query.get('error_code');
+ if(errorCode){
+  show('再設定リンクエラー：' + errorCode);
+  return;
+ }
+ const {data,error} = await db.auth.getSession();
+ if(error){
+  show(error.message);
+  return;
+ }
+ if(recoveryLink && data.session){
+  openReset();
+ }else if(recoveryLink){
+  show('再設定リンクが無効です。メールを再送してください');
+ }
+}
+
+initialize();
+
+async function sendReset(){
+ const email = document.getElementById('email').value.trim();
+ if(!email){
+  show('メールアドレスを入力してください');
+  return;
+ }
+ const {error} = await db.auth.resetPasswordForEmail(email,{
+  redirectTo:'https://kuleis2eito-design.github.io/plume-app/plume_test.html'
+ });
+ show(error ? error.message : '再設定メールを送信しました');
+}
+
+async function updatePassword(){
+ const p = document.getElementById('newPassword').value;
+ const c = document.getElementById('confirmPassword').value;
+ if(!recovery){
+  show('再設定メールから開き直してください');
+  return;
+ }
+ if(p.length < 12){
+  show('12文字以上にしてください');
+  return;
+ }
+ if(p !== c){
+  show('パスワードが一致していません');
+  return;
+ }
+ const {error} = await db.auth.updateUser({password:p});
+ if(error){
+  show(error.message);
+  return;
+ }
+ recovery = false;
+ document.getElementById('newPassword').value = '';
+ document.getElementById('confirmPassword').value = '';
+ await db.auth.signOut();
+ history.replaceState(null,'',location.pathname);
+ document.getElementById('reset').hidden = true;
+ document.getElementById('normal').hidden = false;
+ show('変更成功！新しいパスワードでログインしてください');
+}
+
+async function login(){
+ const {error} = await db.auth.signInWithPassword({
+  email:document.getElementById('email').value.trim(),
+  password:document.getElementById('password').value
+ });
+ document.getElementById('password').value = '';
+ show(error ? error.message : 'ログイン成功 ♡');
+}
+
+async function saveTest(){
+ const {error} = await db.from('plume_test')
+ .insert({message:'Plume 接続テスト成功'});
+ show(error ? error.message : '保存成功 ♡');
+}
+
+async function readTest(){
+ const {data,error} = await db.from('plume_test')
+ .select('*').order('id',{ascending:false}).limit(5);
+ show(error ? error.message : JSON.stringify(data,null,2));
+}
+
+async function logout(){
+ const {error} = await db.auth.signOut();
+ show(error ? error.message : 'ログアウト成功');
+}
+
+async function checkAccess(){
+ const {data:{session}} = await db.auth.getSession();
+ if(session){
+  show('先にログアウトしてください');
+  return;
+ }
+ const read = await db.from('plume_test').select('*');
+ const write = await db.from('plume_test')
+ .insert({message:'匿名アクセス確認用'});
+ show(
+  '読み込み：' +
+  (read.error ? '拒否またはエラー' :
+  read.data.length === 0 ? '表示なし' : '要確認') +
+  '\n書き込み：' +
+  (write.error ? '拒否またはエラー' : '要確認')
+ );
+}
+</script>
+</body>
+</html>
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plume 接続テスト</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body {
   background: #fff5f7;
   font-family: sans-serif;
   padding: 24px;
